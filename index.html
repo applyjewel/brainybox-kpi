@@ -603,18 +603,7 @@ select option{background:var(--surface);color:var(--text);}
 </div>
 
 <script>
-/* ══════════════════════════════════════════════════
-   FIREBASE CONFIG — REPLACE WITH YOUR OWN KEYS
-   Get from: Firebase Console → Project Settings → Web App
-══════════════════════════════════════════════════ */
-const FIREBASE_CONFIG = {
-  apiKey:            "AIzaSyBBaSAa-nqt7XA1xdgoWwX3h0rVF62X9fU",
-  authDomain:        "jrfin-f41cb.firebaseapp.com",
-  projectId:         "jrfin-f41cb",
-  storageBucket:     "jrfin-f41cb.firebasestorage.app",
-  messagingSenderId: "533438293396",
-  appId:             "1:533438293396:web:5720a98dac08a1cee39b81"
-};
+let FIREBASE_CONFIG = null;
 
 /* ══════════════════════════════════════════════════
    STATE
@@ -675,8 +664,14 @@ function checkAuth() {
 /* ══════════════════════════════════════════════════
    FIREBASE INIT
 ══════════════════════════════════════════════════ */
-function initApp() {
+async function initApp() {
   try {
+    setCloudStatus('loading', 'Connecting...');
+    const res = await fetch('/.netlify/functions/firebase-config', {
+      headers: { 'X-Session-Token': sessionToken }
+    });
+    if (!res.ok) throw new Error('Failed to load Firebase config');
+    FIREBASE_CONFIG = await res.json();
     if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
     db = firebase.firestore();
     setCloudStatus('saved', 'Connected');
@@ -684,7 +679,7 @@ function initApp() {
   } catch (e) {
     setCloudStatus('error', 'Firebase error');
     console.error('Firebase init failed:', e);
-    toast('Firebase not configured. See SETUP.md', 'r');
+    toast('Firebase not configured. Check environment variables.', 'r');
   }
 }
 

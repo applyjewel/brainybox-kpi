@@ -16,7 +16,7 @@ Follow these steps once to get the dashboard live on Netlify with Firebase + Cla
 
 ```javascript
 const firebaseConfig = {
-  apiKey: "AIza...",
+  apiKey: "YOUR_API_KEY",
   authDomain: "brainybox-kpi.firebaseapp.com",
   projectId: "brainybox-kpi",
   storageBucket: "brainybox-kpi.appspot.com",
@@ -27,22 +27,18 @@ const firebaseConfig = {
 
 ---
 
-## Step 2 — Update index.html with Your Firebase Config
+## Step 2 — Set Firebase Environment Variables in Netlify
 
-Open `BrainyBox-Cloud/index.html` in any text editor and find this block near the top of the `<script>` section (around line 10):
+The Firebase config is loaded securely from Netlify environment variables at runtime (not hardcoded in the source code). In **Netlify Site settings → Environment variables**, add these six variables with the values from Step 1:
 
-```javascript
-const FIREBASE_CONFIG = {
-  apiKey:            "REPLACE_WITH_YOUR_FIREBASE_API_KEY",
-  authDomain:        "REPLACE_WITH_YOUR_PROJECT.firebaseapp.com",
-  projectId:         "REPLACE_WITH_YOUR_PROJECT_ID",
-  storageBucket:     "REPLACE_WITH_YOUR_PROJECT.appspot.com",
-  messagingSenderId: "REPLACE_WITH_YOUR_SENDER_ID",
-  appId:             "REPLACE_WITH_YOUR_APP_ID"
-};
-```
-
-Replace all six placeholder values with the real values from Step 1. Save the file.
+| Variable | Value |
+|---|---|
+| `FIREBASE_API_KEY` | Your Firebase API key (starts with `AIza...`) |
+| `FIREBASE_AUTH_DOMAIN` | e.g. `brainybox-kpi.firebaseapp.com` |
+| `FIREBASE_PROJECT_ID` | e.g. `brainybox-kpi` |
+| `FIREBASE_STORAGE_BUCKET` | e.g. `brainybox-kpi.appspot.com` |
+| `FIREBASE_MESSAGING_SENDER_ID` | e.g. `123456789` |
+| `FIREBASE_APP_ID` | e.g. `1:123456789:web:abcdef` |
 
 ---
 
@@ -77,9 +73,9 @@ Replace `YOUR_USERNAME` with your GitHub username.
 
 ---
 
-## Step 5 — Set Environment Variables
+## Step 5 — Set Remaining Environment Variables
 
-After deployment, go to **Site settings → Environment variables** and add these three:
+After deployment, go to **Site settings → Environment variables** and add these three (in addition to the Firebase variables from Step 2):
 
 | Variable | Value |
 |---|---|
@@ -87,7 +83,7 @@ After deployment, go to **Site settings → Environment variables** and add thes
 | `SESSION_TOKEN` | Any long random string — generates your session token (e.g. `bb-tok-xK9mP2qR7vL4nW1jT8`) |
 | `ANTHROPIC_API_KEY` | Your Claude API key from [console.anthropic.com](https://console.anthropic.com) |
 
-After saving all three variables, go to **Deploys** → click **Trigger deploy** → **Deploy site** to rebuild with the new env vars.
+After saving all variables, go to **Deploys** → click **Trigger deploy** → **Deploy site** to rebuild with the new env vars.
 
 ---
 
@@ -125,7 +121,7 @@ Click **Publish**. (This allows your Netlify-hosted app to read/write. Since the
 
 **Login says "Server not configured"** → Check that `TEAM_PASSWORD` and `SESSION_TOKEN` are both set in Netlify env vars and you've redeployed after adding them.
 
-**Firebase errors in console** → Double-check all 6 values in `FIREBASE_CONFIG` match exactly what Firebase showed you in Step 1.
+**Firebase errors in console** → Check that all six `FIREBASE_*` environment variables are set correctly in Netlify and you've redeployed after adding them.
 
 **AI analysis button does nothing / returns error** → Verify `ANTHROPIC_API_KEY` is correct and the account has API access. Check Netlify function logs: **Functions tab** → click `ai-analyze` → view logs.
 
@@ -143,12 +139,13 @@ Once live, share the Netlify URL and the team password. Both the marketing team 
 
 ```
 BrainyBox-Cloud/
-├── index.html                    ← Main dashboard (edit Firebase config here)
+├── index.html                    ← Main dashboard
 ├── netlify.toml                  ← Netlify build config
 ├── package.json                  ← Node.js config
 ├── SETUP.md                      ← This guide
 └── netlify/
     └── functions/
         ├── auth.js               ← Team login function
-        └── ai-analyze.js         ← Claude AI proxy function
+        ├── ai-analyze.js         ← Claude AI proxy function
+        └── firebase-config.js    ← Serves Firebase config from env vars
 ```
