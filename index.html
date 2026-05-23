@@ -1,0 +1,1289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BrainyBox | Weekly KPI Dashboard</title>
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+<!-- Chart.js -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<!-- Marked.js for AI markdown rendering -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
+<style>
+/* ─── TOKENS ─── */
+:root{
+  --bg:#F4F6FB; --surface:#FFFFFF; --surface2:#F8F9FC; --border:#E4E8F0; --text:#1C1E2E; --sub:#6B718A; --muted:#9AA0B8;
+  --purple:#6C5CE7; --purple-l:#EDE9FF; --purple-m:#A29BFE;
+  --green:#00B894; --green-l:#E0F7F2; --teal:#00CEC9;
+  --yellow:#F7B731; --yellow-l:#FEF9EC; --orange:#E17055; --orange-l:#FEF0EC;
+  --red:#E84393; --red-l:#FDE9F4;
+  --blue:#0984E3; --blue-l:#E8F4FE;
+  --sh-sm:0 1px 4px rgba(28,30,46,.07); --sh:0 2px 12px rgba(28,30,46,.09); --sh-md:0 4px 24px rgba(28,30,46,.11);
+  --r:14px; --rsm:9px;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;font-size:14px;}
+
+/* ─── LOGIN OVERLAY ─── */
+#login-screen{
+  position:fixed;inset:0;background:linear-gradient(135deg,#1C1E2E 0%,#2D2F4E 50%,#1a1e3a 100%);
+  display:flex;align-items:center;justify-content:center;z-index:9999;
+}
+.login-box{
+  background:#fff;border-radius:20px;padding:44px 40px;width:100%;max-width:400px;
+  box-shadow:0 24px 60px rgba(0,0,0,.35);text-align:center;
+}
+.login-logo{width:56px;height:56px;border-radius:14px;background:linear-gradient(135deg,var(--purple),var(--purple-m));display:flex;align-items:center;justify-content:center;font-size:26px;margin:0 auto 18px;}
+.login-title{font-size:22px;font-weight:800;color:var(--text);margin-bottom:5px;}
+.login-sub{font-size:13px;color:var(--muted);margin-bottom:28px;}
+.login-input{width:100%;padding:12px 16px;border:1.5px solid var(--border);border-radius:var(--rsm);font-size:14px;font-family:inherit;margin-bottom:14px;outline:none;color:var(--text);background:var(--surface2);}
+.login-input:focus{border-color:var(--purple);box-shadow:0 0 0 3px rgba(108,92,231,.12);}
+.login-btn{width:100%;padding:13px;background:linear-gradient(135deg,var(--purple),var(--purple-m));color:#fff;border:none;border-radius:var(--rsm);font-size:15px;font-weight:700;cursor:pointer;font-family:inherit;}
+.login-btn:hover{opacity:.92;}
+.login-err{color:var(--red);font-size:12px;margin-top:8px;display:none;}
+
+/* ─── HEADER ─── */
+.header{background:var(--surface);border-bottom:1px solid var(--border);padding:13px 28px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:200;box-shadow:var(--sh-sm);}
+.logo{display:flex;align-items:center;gap:12px;}
+.logo-icon{width:40px;height:40px;border-radius:10px;background:linear-gradient(135deg,var(--purple),var(--purple-m));display:flex;align-items:center;justify-content:center;font-size:19px;box-shadow:0 3px 10px rgba(108,92,231,.28);}
+.logo h1{font-size:19px;font-weight:800;color:var(--purple);}
+.logo p{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1.5px;margin-top:1px;}
+.hdr-right{display:flex;align-items:center;gap:16px;}
+.week-selector-wrap{display:flex;align-items:center;gap:8px;}
+.week-selector-wrap label{font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.5px;}
+.week-selector{background:var(--surface2);border:1.5px solid var(--border);border-radius:var(--rsm);padding:6px 12px;font-size:12px;font-weight:600;color:var(--text);font-family:inherit;cursor:pointer;}
+.cloud-status{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);}
+.cloud-dot{width:8px;height:8px;border-radius:50%;background:var(--muted);}
+.cloud-dot.saved{background:var(--green);}
+.cloud-dot.saving{background:var(--yellow);animation:pulse .8s infinite;}
+.cloud-dot.error{background:var(--red);}
+@keyframes pulse{0%,100%{opacity:1;}50%{opacity:.4;}}
+.logout-btn{background:var(--surface2);border:1px solid var(--border);color:var(--sub);padding:5px 12px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;}
+
+/* ─── TABS ─── */
+.tabs{display:flex;background:var(--surface);border-bottom:1px solid var(--border);padding:0 28px;overflow-x:auto;}
+.tab{padding:12px 18px;cursor:pointer;font-size:13px;font-weight:600;color:var(--sub);border-bottom:3px solid transparent;transition:all .18s;white-space:nowrap;display:flex;align-items:center;gap:7px;}
+.tab:hover{color:var(--text);}
+.tab.active{color:var(--purple);border-bottom-color:var(--purple);}
+
+/* ─── PAGES ─── */
+.page{display:none;padding:24px 28px;max-width:1440px;margin:0 auto;}
+.page.active{display:block;}
+
+/* ─── GRIDS ─── */
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;}
+.g2{display:grid;grid-template-columns:repeat(2,1fr);gap:18px;}
+.mb{margin-bottom:20px;}
+
+/* ─── KPI CARD ─── */
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:20px 22px;box-shadow:var(--sh-sm);position:relative;overflow:hidden;}
+.kpi-stripe{position:absolute;top:0;left:0;right:0;height:4px;}
+.kpi-icon{position:absolute;top:14px;right:16px;font-size:26px;opacity:.13;}
+.kpi-label{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);font-weight:700;margin-bottom:8px;}
+.kpi-val{font-size:30px;font-weight:800;letter-spacing:-.5px;line-height:1;}
+.kpi-sub{font-size:11px;color:var(--sub);margin-top:7px;line-height:1.4;}
+
+/* ─── CARD ─── */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:22px;box-shadow:var(--sh-sm);}
+.card-title{font-size:13px;font-weight:700;margin-bottom:18px;display:flex;align-items:center;gap:8px;}
+.card-title .cico{width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0;}
+.chart-wrap{position:relative;height:210px;}
+
+/* ─── AI ANALYSIS SECTION ─── */
+.ai-panel{background:linear-gradient(135deg,var(--purple-l),#f0eeff);border:1.5px solid #c8beff;border-radius:var(--r);padding:24px;margin-bottom:20px;}
+.ai-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:gap;}
+.ai-title{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:800;color:var(--purple);}
+.ai-title .sparkle{font-size:20px;}
+.ai-meta{font-size:11px;color:var(--purple-m);margin-top:2px;}
+.ai-body{background:#fff;border-radius:var(--rsm);padding:20px 24px;border:1px solid #d5cdff;line-height:1.7;}
+.ai-body h2{font-size:15px;font-weight:800;color:var(--text);margin:18px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--border);}
+.ai-body h2:first-child{margin-top:0;}
+.ai-body h3{font-size:13px;font-weight:700;margin:12px 0 6px;color:var(--text);}
+.ai-body p{font-size:13px;color:var(--sub);margin-bottom:10px;}
+.ai-body ul,.ai-body ol{padding-left:18px;margin-bottom:10px;}
+.ai-body li{font-size:13px;color:var(--sub);margin-bottom:4px;}
+.ai-body strong{color:var(--text);font-weight:700;}
+.ai-loading{display:flex;flex-direction:column;align-items:center;padding:36px;gap:14px;}
+.ai-spinner{width:36px;height:36px;border:3px solid var(--purple-l);border-top-color:var(--purple);border-radius:50%;animation:spin .8s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+.ai-loading p{font-size:13px;color:var(--sub);}
+.btn-ai{background:linear-gradient(135deg,var(--purple),var(--purple-m));color:#fff;border:none;border-radius:var(--rsm);padding:10px 20px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;display:flex;align-items:center;gap:7px;box-shadow:0 3px 12px rgba(108,92,231,.3);transition:all .18s;}
+.btn-ai:hover{opacity:.9;transform:translateY(-1px);}
+.btn-ai:disabled{opacity:.6;cursor:not-allowed;transform:none;}
+.ai-age{font-size:11px;color:var(--purple-m);}
+
+/* ─── WEEK HISTORY ─── */
+.history-bar{display:flex;align-items:center;gap:10px;margin-bottom:20px;flex-wrap:wrap;}
+.history-chip{padding:5px 14px;border-radius:20px;font-size:11px;font-weight:700;cursor:pointer;border:1.5px solid var(--border);color:var(--sub);background:var(--surface);transition:all .15s;}
+.history-chip:hover{border-color:var(--purple);color:var(--purple);}
+.history-chip.active{background:var(--purple-l);border-color:var(--purple);color:var(--purple);}
+
+/* ─── PROGRESS ─── */
+.prog-row{margin-bottom:14px;}
+.prog-lbl{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:5px;font-size:12px;}
+.prog-bg{height:8px;background:var(--border);border-radius:4px;overflow:hidden;}
+.prog-fill{height:100%;border-radius:4px;transition:width .7s ease;}
+.prog-note{font-size:11px;color:var(--muted);margin-top:4px;}
+
+/* ─── TABLE ─── */
+.tscroll{overflow-x:auto;border-radius:var(--rsm);}
+.dtable{width:100%;border-collapse:collapse;font-size:12px;}
+.dtable th{text-align:left;padding:9px 13px;font-size:10px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);font-weight:700;background:var(--surface2);border-bottom:1px solid var(--border);}
+.dtable td{padding:10px 13px;border-bottom:1px solid var(--border);vertical-align:middle;}
+.dtable tr:last-child td{border-bottom:none;}
+.dtable tr:hover td{background:var(--surface2);}
+
+/* ─── BADGES ─── */
+.badge{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:20px;font-size:11px;font-weight:700;}
+.bg-g{background:var(--green-l);color:var(--green);}
+.bg-y{background:var(--yellow-l);color:var(--yellow);}
+.bg-r{background:var(--red-l);color:var(--red);}
+.bg-m{background:var(--surface2);color:var(--sub);border:1px solid var(--border);}
+.bg-b{background:var(--blue-l);color:var(--blue);}
+.bg-p{background:var(--purple-l);color:var(--purple);}
+
+/* ─── INSIGHTS ─── */
+.insight{display:flex;gap:12px;padding:14px;border:1px solid var(--border);border-radius:var(--rsm);margin-bottom:10px;background:var(--surface);}
+.ins-ico{width:36px;height:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0;}
+.ins-ico.good{background:var(--green-l);}.ins-ico.warn{background:var(--yellow-l);}.ins-ico.bad{background:var(--red-l);}.ins-ico.act{background:var(--purple-l);}
+.ins-txt h4{font-size:13px;font-weight:700;margin-bottom:3px;}
+.ins-txt p{font-size:12px;color:var(--sub);line-height:1.5;}
+
+/* ─── DECISION CARDS ─── */
+.dec-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px;}
+.dec-card{background:var(--purple-l);border:1px solid #D5CDFF;border-radius:var(--rsm);padding:14px;}
+.dec-card h4{font-size:11px;font-weight:700;color:var(--purple);text-transform:uppercase;letter-spacing:.6px;margin-bottom:9px;}
+.dec-card ul{list-style:none;padding:0;}
+.dec-card li{font-size:12px;color:#4A4080;padding:4px 0 4px 16px;position:relative;border-bottom:1px solid rgba(108,92,231,.1);}
+.dec-card li::before{content:'→';position:absolute;left:0;color:var(--purple);font-weight:700;}
+.dec-card li:last-child{border-bottom:none;}
+
+/* ─── CHANNEL ─── */
+.ch-card{background:var(--surface2);border:1px solid var(--border);border-radius:var(--rsm);padding:14px;border-top-width:3px;}
+.priority-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);}
+.priority-row:last-child{border-bottom:none;}
+.pr-rank{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;flex-shrink:0;}
+.pr1{background:var(--yellow);color:#fff;}.pr2{background:var(--purple);color:#fff;}.pr3{background:var(--blue);color:#fff;}.pr4,.pr5{background:var(--sub);color:#fff;}
+.pr-info{flex:1;}.pr-name{font-size:13px;font-weight:700;margin-bottom:2px;}.pr-detail{font-size:11px;color:var(--sub);}
+.pr-bar-wrap{width:110px;}.pr-bar-bg{height:6px;background:var(--border);border-radius:3px;overflow:hidden;}.pr-bar-fill{height:100%;border-radius:3px;}
+.pr-cvr{font-size:12px;font-weight:700;width:40px;text-align:right;}
+
+/* ─── SOCIAL ─── */
+.soc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px;}
+.soc-card{background:var(--surface2);border:1px solid var(--border);border-radius:var(--rsm);padding:14px;text-align:center;}
+.stat-row{display:flex;gap:10px;margin-bottom:14px;}
+.stat-mini{flex:1;background:var(--surface2);border:1px solid var(--border);border-radius:var(--rsm);padding:10px;}
+.slabel{font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px;}
+.sval{font-size:16px;font-weight:800;}
+
+/* ─── STOCK ─── */
+.stock-item{display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-bottom:1px solid var(--border);}
+.stock-item:last-child{border-bottom:none;}
+
+/* ─── ALERT BOX ─── */
+.abox{border-radius:var(--rsm);padding:12px 14px;margin-top:12px;}
+.abox-y{background:var(--yellow-l);border:1px solid #F7B73130;}.abox-r{background:var(--red-l);border:1px solid #E8439330;}.abox-g{background:var(--green-l);border:1px solid #00B89430;}.abox-p{background:var(--purple-l);border:1px solid #6C5CE730;}
+.abox-title{font-size:12px;font-weight:700;margin-bottom:4px;}.abox-text{font-size:12px;color:var(--sub);line-height:1.5;}
+
+/* ─── PACE BLOCK ─── */
+.pace-block{padding:13px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--rsm);margin-bottom:12px;}
+.pace-status{font-size:13px;font-weight:700;margin-bottom:4px;}.pace-detail{font-size:12px;color:var(--sub);line-height:1.5;}
+
+/* ─── SEC LABEL ─── */
+.sec-label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-bottom:10px;}
+
+/* ─── FORMS ─── */
+.form-sec{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:22px;margin-bottom:18px;box-shadow:var(--sh-sm);}
+.form-sec-title{font-size:14px;font-weight:700;padding-bottom:13px;border-bottom:1px solid var(--border);margin-bottom:18px;display:flex;align-items:center;gap:9px;}
+.fgrid2{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;}
+.fgrid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;}
+.fg{display:flex;flex-direction:column;gap:5px;}.fg.full{grid-column:1/-1;}
+label{font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);font-weight:700;}
+input[type=text],input[type=number],input[type=date],select,textarea{background:var(--surface2);border:1.5px solid var(--border);border-radius:var(--rsm);padding:9px 13px;color:var(--text);font-size:13px;width:100%;font-family:inherit;transition:border-color .18s,box-shadow .18s;outline:none;}
+input:focus,select:focus,textarea:focus{border-color:var(--purple);box-shadow:0 0 0 3px rgba(108,92,231,.12);background:var(--surface);}
+textarea{resize:vertical;min-height:75px;}
+select option{background:var(--surface);color:var(--text);}
+.divider{height:1px;background:var(--border);margin:16px 0;}
+.drow{background:var(--surface2);border:1.5px solid var(--border);border-radius:var(--rsm);padding:16px;margin-bottom:10px;}
+.drow-hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:13px;}
+.drow-title{font-size:12px;font-weight:700;color:var(--sub);}
+.btn-del{background:var(--red-l);color:var(--red);padding:4px 10px;font-size:11px;border:none;border-radius:6px;cursor:pointer;font-family:inherit;font-weight:700;}
+.btn-add{background:var(--purple-l);color:var(--purple);border:1.5px dashed #A29BFE;width:100%;padding:9px;border-radius:var(--rsm);margin-top:8px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;transition:all .18s;}
+.btn-add:hover{background:#DDD8FF;}
+.btn-submit{background:linear-gradient(135deg,var(--purple),var(--purple-m));color:#fff;width:100%;padding:14px;font-size:15px;border-radius:var(--rsm);cursor:pointer;font-family:inherit;font-weight:700;box-shadow:0 4px 16px rgba(108,92,231,.3);transition:all .18s;border:none;}
+.btn-submit:hover{opacity:.93;transform:translateY(-1px);}
+
+/* ─── NOTE ITEMS ─── */
+.note-item{margin-bottom:14px;}.note-lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin-bottom:4px;}.note-val{font-size:13px;line-height:1.5;}
+
+/* ─── TOAST ─── */
+.toast{position:fixed;bottom:24px;right:24px;padding:13px 20px;border-radius:var(--rsm);font-weight:700;font-size:13px;transform:translateY(100px);opacity:0;transition:all .35s;z-index:999;}
+.toast.show{transform:translateY(0);opacity:1;}
+.toast-g{background:var(--green);color:#fff;box-shadow:0 8px 24px rgba(0,184,148,.3);}
+.toast-r{background:var(--red);color:#fff;box-shadow:0 8px 24px rgba(232,67,147,.3);}
+
+/* ─── NO DATA ─── */
+.no-data{text-align:center;padding:30px 20px;color:var(--muted);}
+.no-data h3{font-size:15px;color:var(--text);font-weight:700;margin-bottom:6px;}
+.no-data p{font-size:13px;color:var(--sub);line-height:1.5;}
+
+/* ─── RESPONSIVE ─── */
+@media(max-width:1100px){.g4{grid-template-columns:repeat(2,1fr);}}
+@media(max-width:800px){
+  .g4,.g3,.g2,.dec-grid,.soc-grid,.stat-row{grid-template-columns:1fr;}
+  .fgrid2,.fgrid3{grid-template-columns:1fr;}
+  .page{padding:14px;}
+  .header{flex-direction:column;gap:10px;align-items:flex-start;}
+  .hdr-right{flex-wrap:wrap;gap:8px;}
+}
+</style>
+</head>
+<body>
+
+<!-- ══ LOGIN SCREEN ══ -->
+<div id="login-screen">
+  <div class="login-box">
+    <div class="login-logo">🧠</div>
+    <div class="login-title">BrainyBox Dashboard</div>
+    <div class="login-sub">Enter your team password to access the KPI system</div>
+    <input class="login-input" type="password" id="login-pw" placeholder="Team password" onkeydown="if(event.key==='Enter')doLogin()"/>
+    <button class="login-btn" onclick="doLogin()">Access Dashboard →</button>
+    <div class="login-err" id="login-err">Incorrect password. Please try again.</div>
+  </div>
+</div>
+
+<!-- ══ HEADER ══ -->
+<div class="header">
+  <div class="logo">
+    <div class="logo-icon">🧠</div>
+    <div><h1>BrainyBox</h1><p>Weekly KPI Command Centre</p></div>
+  </div>
+  <div class="hdr-right">
+    <div class="week-selector-wrap">
+      <label>Week</label>
+      <select class="week-selector" id="weekSelector" onchange="loadWeek(this.value)">
+        <option value="">Loading weeks...</option>
+      </select>
+    </div>
+    <div class="cloud-status"><div class="cloud-dot" id="cloudDot"></div><span id="cloudStatus">Connecting...</span></div>
+    <button class="logout-btn" onclick="doLogout()">Sign Out</button>
+  </div>
+</div>
+
+<!-- ══ TABS ══ -->
+<div class="tabs">
+  <div class="tab active" onclick="sw('dashboard')">📊 CEO Dashboard</div>
+  <div class="tab"        onclick="sw('marketing')">📱 Marketing Report</div>
+  <div class="tab"        onclick="sw('sales')">📦 Sales &amp; Delivery</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- ═══════════════════ PAGE 1: DASHBOARD ═══════════════════ -->
+<div class="page active" id="page-dashboard">
+
+  <!-- AI ANALYSIS PANEL -->
+  <div class="ai-panel mb">
+    <div class="ai-header">
+      <div>
+        <div class="ai-title"><span class="sparkle">✨</span> Claude AI — CEO Weekly Briefing</div>
+        <div class="ai-meta" id="aiMeta">Submit weekly reports then click Generate to get your AI briefing</div>
+      </div>
+      <button class="btn-ai" id="btnAI" onclick="generateAI()">
+        <span>🧠</span> Generate AI Analysis
+      </button>
+    </div>
+    <div id="aiContent">
+      <div class="no-data" style="background:#fff;border-radius:var(--rsm);padding:24px">
+        <div style="font-size:32px;margin-bottom:10px">🤖</div>
+        <h3>AI Briefing not yet generated</h3>
+        <p>After your team submits their reports, click <strong>Generate AI Analysis</strong> above.<br>Claude will read all the data and write you a full CEO briefing — in about 15 seconds.</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="nodata" style="display:none" class="no-data">
+    <div style="font-size:36px;margin-bottom:10px">📋</div>
+    <h3>No reports yet for this week</h3>
+    <p>Ask your Marketing team to fill the <strong>Marketing Report</strong> tab and Sales to fill the <strong>Sales &amp; Delivery</strong> tab.<br>The dashboard updates the moment they submit.</p>
+  </div>
+
+  <div id="dash">
+    <!-- KPI CARDS -->
+    <div class="g4 mb">
+      <div class="kpi">
+        <div class="kpi-stripe" style="background:linear-gradient(90deg,var(--purple),var(--purple-m))"></div>
+        <div class="kpi-icon">🛒</div>
+        <div class="kpi-label">Total Orders (Week)</div>
+        <div class="kpi-val" id="k-orders">—</div>
+        <div class="kpi-sub"  id="k-orders-sub">—</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-stripe" style="background:linear-gradient(90deg,var(--green),var(--teal))"></div>
+        <div class="kpi-icon">💵</div>
+        <div class="kpi-label">Weekly Revenue</div>
+        <div class="kpi-val" id="k-rev">—</div>
+        <div class="kpi-sub"  id="k-rev-sub">—</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-stripe" style="background:linear-gradient(90deg,var(--yellow),var(--orange))"></div>
+        <div class="kpi-icon">🎯</div>
+        <div class="kpi-label">Monthly Progress</div>
+        <div class="kpi-val" id="k-mth">—</div>
+        <div class="kpi-sub"  id="k-mth-sub">—</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-stripe" style="background:linear-gradient(90deg,var(--blue),var(--teal))"></div>
+        <div class="kpi-icon">📣</div>
+        <div class="kpi-label">Ad Spend / ROAS</div>
+        <div class="kpi-val" id="k-ads">—</div>
+        <div class="kpi-sub"  id="k-roas">—</div>
+      </div>
+    </div>
+
+    <!-- CHARTS -->
+    <div class="g2 mb">
+      <div class="card">
+        <div class="card-title"><div class="cico" style="background:var(--purple-l)">🥧</div>Order Source Breakdown</div>
+        <div class="chart-wrap"><canvas id="srcChart"></canvas></div>
+        <div id="srcSum" style="margin-top:10px;font-size:12px;color:var(--sub);text-align:center"></div>
+      </div>
+      <div class="card">
+        <div class="card-title"><div class="cico" style="background:var(--yellow-l)">🎯</div>Monthly Target vs Achievement</div>
+        <div id="mthProg"></div>
+      </div>
+    </div>
+
+    <!-- ADS TABLE -->
+    <div class="card mb">
+      <div class="card-title"><div class="cico" style="background:var(--blue-l)">📣</div>Active Facebook Ad Performance</div>
+      <div id="adsTable"></div>
+    </div>
+
+    <!-- CHANNEL + STOCK -->
+    <div class="g2 mb">
+      <div class="card">
+        <div class="card-title"><div class="cico" style="background:var(--blue-l)">💬</div>Channel Conversations &amp; Priority</div>
+        <div id="channelCards"></div>
+      </div>
+      <div class="card">
+        <div class="card-title"><div class="cico" style="background:var(--orange-l)">📦</div>Supply Chain &amp; Stock Alerts</div>
+        <div id="stockAlerts"></div>
+      </div>
+    </div>
+
+    <!-- CUSTOMER BREAKDOWN -->
+    <div class="card mb">
+      <div class="card-title"><div class="cico" style="background:var(--green-l)">👥</div>New vs Returning Customer Breakdown</div>
+      <div id="custBreakdown"></div>
+    </div>
+
+    <!-- SOCIAL -->
+    <div class="g2 mb">
+      <div class="card">
+        <div class="card-title"><div class="cico" style="background:var(--green-l)">📲</div>Social Media Performance</div>
+        <div id="socialPerf"></div>
+      </div>
+      <div class="card">
+        <div class="card-title"><div class="cico" style="background:var(--purple-l)">🧠</div>Auto Insights</div>
+        <div id="insights"></div>
+      </div>
+    </div>
+
+    <!-- DECISIONS + NOTES -->
+    <div class="g2 mb">
+      <div class="card">
+        <div class="card-title"><div class="cico" style="background:var(--yellow-l)">⚡</div>CEO Decision Actions</div>
+        <div id="decisions"></div>
+      </div>
+      <div class="card">
+        <div class="card-title"><div class="cico" style="background:var(--red-l)">📋</div>Team Notes &amp; CEO Actions</div>
+        <div id="salesNotes"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════ PAGE 2: MARKETING ═══════════════════ -->
+<div class="page" id="page-marketing">
+  <div style="margin-bottom:20px">
+    <h2 style="font-size:18px;font-weight:800;margin-bottom:4px">📱 Marketing Team Weekly Report</h2>
+    <p style="font-size:13px;color:var(--sub)">Fill this every week. Saved to cloud instantly — the CEO sees it immediately.</p>
+  </div>
+
+  <div class="form-sec">
+    <div class="form-sec-title">📅 Week Information</div>
+    <div class="fgrid2">
+      <div class="fg"><label>Week Label</label><input type="text" id="m-wlabel" placeholder="Week 21, May 2026"/></div>
+      <div class="fg"><label>Report Date</label><input type="date" id="m-rdate"/></div>
+      <div class="fg"><label>Week Start</label><input type="date" id="m-wstart"/></div>
+      <div class="fg"><label>Week End</label><input type="date" id="m-wend"/></div>
+    </div>
+  </div>
+
+  <div class="form-sec">
+    <div class="form-sec-title">💰 Meta / Facebook Paid Ads — Overall</div>
+    <div class="fgrid3">
+      <div class="fg"><label>Total Ad Spend (৳)</label><input type="number" id="m-spend" placeholder="8500" min="0"/></div>
+      <div class="fg"><label>Total Impressions</label><input type="number" id="m-impr" placeholder="65000" min="0"/></div>
+      <div class="fg"><label>Total Clicks</label><input type="number" id="m-clicks" placeholder="1850" min="0"/></div>
+      <div class="fg"><label>Orders from Ads</label><input type="number" id="m-ad-orders" placeholder="42" min="0"/></div>
+      <div class="fg"><label>Revenue from Ads (৳)</label><input type="number" id="m-ad-rev" placeholder="58800" min="0"/></div>
+      <div class="fg"><label>CPA / Cost Per Order (৳)</label><input type="number" id="m-cpa" placeholder="202" min="0"/></div>
+    </div>
+    <div class="divider"></div>
+    <div class="sec-label">Individual Ad Performance</div>
+    <div id="ads-rows"></div>
+    <button class="btn-add" onclick="addAd()">＋ Add Active Ad</button>
+  </div>
+
+  <div class="form-sec">
+    <div class="form-sec-title">📲 Organic &amp; Social Media</div>
+    <div class="fgrid3">
+      <div class="fg"><label>Facebook Posts — Target</label><input type="number" id="m-fb-tgt" placeholder="7" min="0"/></div>
+      <div class="fg"><label>Facebook Posts — Actual</label><input type="number" id="m-fb-act" placeholder="5" min="0"/></div>
+      <div class="fg"><label>Missed FB Posts — Reason</label><input type="text" id="m-fb-miss" placeholder="Content approval delay..."/></div>
+      <div class="fg"><label>Instagram Posts — Target</label><input type="number" id="m-ig-tgt" placeholder="5" min="0"/></div>
+      <div class="fg"><label>Instagram Posts — Actual</label><input type="number" id="m-ig-act" placeholder="3" min="0"/></div>
+      <div class="fg"><label>Missed IG Posts — Reason</label><input type="text" id="m-ig-miss" placeholder="Photo shoot rescheduled..."/></div>
+      <div class="fg"><label>Organic Reach</label><input type="number" id="m-reach" placeholder="14500" min="0"/></div>
+      <div class="fg"><label>Organic Impressions</label><input type="number" id="m-org-impr" placeholder="22000" min="0"/></div>
+      <div class="fg"><label>Likes &amp; Reactions</label><input type="number" id="m-likes" placeholder="680" min="0"/></div>
+      <div class="fg"><label>Comments &amp; Shares</label><input type="number" id="m-eng" placeholder="145" min="0"/></div>
+      <div class="fg"><label>Organic Orders</label><input type="number" id="m-org-orders" placeholder="18" min="0"/></div>
+      <div class="fg"><label>Organic Revenue (৳)</label><input type="number" id="m-org-rev" placeholder="25200" min="0"/></div>
+    </div>
+  </div>
+
+  <div class="form-sec">
+    <div class="form-sec-title">📝 Analysis &amp; Plans</div>
+    <div class="fgrid2">
+      <div class="fg"><label>Best Content This Week</label><textarea id="m-best" placeholder="e.g. Wooden Block unboxing reel — 12K views..."></textarea></div>
+      <div class="fg"><label>What Worked?</label><textarea id="m-worked" placeholder="e.g. Thursday discount post drove 12 orders..."></textarea></div>
+      <div class="fg"><label>Problems / What Didn't Work</label><textarea id="m-prob" placeholder="e.g. Brand awareness ad had weak ROAS..."></textarea></div>
+      <div class="fg"><label>Next Week Plan</label><textarea id="m-plan" placeholder="e.g. Scale Ad #1, launch Paint Kit video..."></textarea></div>
+      <div class="fg"><label>Organic Growth Strategy</label><textarea id="m-org-strat" placeholder="e.g. UGC campaign, influencer outreach..."></textarea></div>
+      <div class="fg"><label>Budget Recommendation</label><textarea id="m-bgt-rec" placeholder="e.g. Pause Ad #4, increase Ad #1 by ৳2000..."></textarea></div>
+    </div>
+  </div>
+
+  <button class="btn-submit" onclick="saveMkt()">☁️ Save Marketing Report to Cloud → Update Dashboard</button>
+</div>
+
+<!-- ═══════════════════ PAGE 3: SALES ═══════════════════ -->
+<div class="page" id="page-sales">
+  <div style="margin-bottom:20px">
+    <h2 style="font-size:18px;font-weight:800;margin-bottom:4px">📦 Sales &amp; Delivery Weekly Report</h2>
+    <p style="font-size:13px;color:var(--sub)">Fill this every week. Saved to cloud — CEO dashboard updates in real time.</p>
+  </div>
+
+  <div class="form-sec">
+    <div class="form-sec-title">🛒 Order Summary</div>
+    <div class="fgrid3">
+      <div class="fg"><label>Total Orders Received</label><input type="number" id="s-tot-ord" placeholder="65" min="0"/></div>
+      <div class="fg"><label>Orders from Facebook Ads</label><input type="number" id="s-ord-ads" placeholder="42" min="0"/></div>
+      <div class="fg"><label>Orders from WhatsApp</label><input type="number" id="s-ord-wa" placeholder="14" min="0"/></div>
+      <div class="fg"><label>Orders from FB Organic</label><input type="number" id="s-ord-fborg" placeholder="6" min="0"/></div>
+      <div class="fg"><label>Orders from Website</label><input type="number" id="s-ord-web" placeholder="2" min="0"/></div>
+      <div class="fg"><label>Orders from Other</label><input type="number" id="s-ord-oth" placeholder="1" min="0"/></div>
+    </div>
+    <div class="divider"></div>
+    <div class="fgrid3">
+      <div class="fg"><label>Delivered ✅</label><input type="number" id="s-del" placeholder="54" min="0"/></div>
+      <div class="fg"><label>Pending 🕐</label><input type="number" id="s-pend" placeholder="9" min="0"/></div>
+      <div class="fg"><label>Cancelled / Returned ❌</label><input type="number" id="s-canc" placeholder="2" min="0"/></div>
+    </div>
+  </div>
+
+  <div class="form-sec">
+    <div class="form-sec-title">💵 Revenue</div>
+    <div class="fgrid2">
+      <div class="fg"><label>Total Revenue (৳)</label><input type="number" id="s-rev" placeholder="91000" min="0"/></div>
+      <div class="fg"><label>Revenue from Ads (৳)</label><input type="number" id="s-rev-ads" placeholder="58800" min="0"/></div>
+      <div class="fg"><label>Revenue Organic + WhatsApp (৳)</label><input type="number" id="s-rev-org" placeholder="32200" min="0"/></div>
+      <div class="fg"><label>Average Order Value (৳)</label><input type="number" id="s-aov" placeholder="1400" min="0"/></div>
+    </div>
+  </div>
+
+  <div class="form-sec">
+    <div class="form-sec-title">📅 Monthly Target</div>
+    <div class="fgrid3">
+      <div class="fg"><label>Monthly Revenue Target (৳)</label><input type="number" id="s-mth-tgt" placeholder="350000" min="0"/></div>
+      <div class="fg"><label>Month-to-Date Revenue (৳)</label><input type="number" id="s-mth-ach" placeholder="210000" min="0"/></div>
+      <div class="fg"><label>Monthly Order Target</label><input type="number" id="s-mth-ord-tgt" placeholder="260" min="0"/></div>
+      <div class="fg"><label>Month-to-Date Orders</label><input type="number" id="s-mth-ord-ach" placeholder="165" min="0"/></div>
+      <div class="fg"><label>Week of Month</label>
+        <select id="s-wk-num"><option value="1">Week 1</option><option value="2">Week 2</option><option value="3">Week 3</option><option value="4">Week 4</option></select>
+      </div>
+      <div class="fg"><label>On Track?</label>
+        <select id="s-ontrack"><option value="yes">✅ On track</option><option value="risk">⚠️ At risk</option><option value="no">❌ Behind</option></select>
+      </div>
+      <div class="fg full"><label>Reason</label><textarea id="s-reason" placeholder="Why ahead or behind target..."></textarea></div>
+    </div>
+  </div>
+
+  <div class="form-sec">
+    <div class="form-sec-title">🏆 Product Performance</div>
+    <div id="prod-rows"></div>
+    <button class="btn-add" onclick="addProd()">＋ Add Product</button>
+  </div>
+
+  <div class="form-sec">
+    <div class="form-sec-title">👥 New vs Returning Customers</div>
+    <div class="fgrid3">
+      <div class="fg"><label>New Customers</label><input type="number" id="s-new-cust" placeholder="38" min="0"/></div>
+      <div class="fg"><label>Returning Customers</label><input type="number" id="s-ret-cust" placeholder="27" min="0"/></div>
+      <div class="fg"><label>Total Unique Customers</label><input type="number" id="s-tot-cust" placeholder="65" min="0"/></div>
+      <div class="fg"><label>Avg Repeat Purchase Interval</label><input type="text" id="s-repeat-int" placeholder="e.g. Every 3–4 weeks"/></div>
+      <div class="fg"><label>Why Customers Return</label><input type="text" id="s-return-reason" placeholder="e.g. Product quality..."/></div>
+      <div class="fg"><label>Why New Customers Found Us</label><input type="text" id="s-new-reason" placeholder="e.g. Facebook ad..."/></div>
+    </div>
+  </div>
+
+  <div class="form-sec">
+    <div class="form-sec-title">💬 Channel Conversations This Week</div>
+    <div class="fgrid3">
+      <div class="fg"><label>WhatsApp — Conversations</label><input type="number" id="s-wa-conv" placeholder="85" min="0"/></div>
+      <div class="fg"><label>WhatsApp — Orders</label><input type="number" id="s-wa-conv-ord" placeholder="14" min="0"/></div>
+      <div class="fg"><label>WhatsApp — Revenue (৳)</label><input type="number" id="s-wa-conv-rev" placeholder="19600" min="0"/></div>
+      <div class="fg"><label>FB Messenger — Conversations</label><input type="number" id="s-fb-conv" placeholder="62" min="0"/></div>
+      <div class="fg"><label>FB Messenger — Orders</label><input type="number" id="s-fb-conv-ord" placeholder="18" min="0"/></div>
+      <div class="fg"><label>FB Messenger — Revenue (৳)</label><input type="number" id="s-fb-conv-rev" placeholder="25200" min="0"/></div>
+      <div class="fg"><label>FB Comments — Inquiries</label><input type="number" id="s-fb-cmt-conv" placeholder="40" min="0"/></div>
+      <div class="fg"><label>FB Comments — Orders</label><input type="number" id="s-fb-cmt-ord" placeholder="8" min="0"/></div>
+      <div class="fg"><label>FB Comments — Revenue (৳)</label><input type="number" id="s-fb-cmt-rev" placeholder="11200" min="0"/></div>
+      <div class="fg"><label>Phone / Hotline — Calls</label><input type="number" id="s-ph-conv" placeholder="22" min="0"/></div>
+      <div class="fg"><label>Phone — Orders</label><input type="number" id="s-ph-conv-ord" placeholder="12" min="0"/></div>
+      <div class="fg"><label>Phone — Revenue (৳)</label><input type="number" id="s-ph-conv-rev" placeholder="16800" min="0"/></div>
+      <div class="fg"><label>Website — Inquiries</label><input type="number" id="s-web-conv" placeholder="12" min="0"/></div>
+      <div class="fg"><label>Website — Orders</label><input type="number" id="s-web-conv-ord" placeholder="2" min="0"/></div>
+      <div class="fg"><label>Website — Revenue (৳)</label><input type="number" id="s-web-conv-rev" placeholder="2800" min="0"/></div>
+    </div>
+    <div class="divider"></div>
+    <div class="fgrid2">
+      <div class="fg"><label>WhatsApp Response Time</label>
+        <select id="s-wa-resp"><option value="<1hr">Under 1 hour</option><option value="1-3hr">1–3 hours</option><option value="3-8hr">3–8 hours</option><option value=">8hr">Over 8 hours</option></select>
+      </div>
+      <div class="fg"><label>Facebook Response Time</label>
+        <select id="s-fb-resp"><option value="<1hr">Under 1 hour</option><option value="1-3hr">1–3 hours</option><option value="3-8hr">3–8 hours</option><option value=">8hr">Over 8 hours</option></select>
+      </div>
+      <div class="fg"><label>Missed / Unanswered Conversations</label><input type="number" id="s-missed-conv" placeholder="5" min="0"/></div>
+      <div class="fg"><label>Reason for Missed Conversations</label><input type="text" id="s-missed-reason" placeholder="Weekend coverage gap..."/></div>
+    </div>
+  </div>
+
+  <div class="form-sec">
+    <div class="form-sec-title">🏭 Supply Chain</div>
+    <div class="fgrid2">
+      <div class="fg"><label>Reorder Needed?</label>
+        <select id="s-reorder"><option value="no">No — stock OK</option><option value="yes">Yes — reorder needed</option><option value="urgent">🚨 URGENT</option></select>
+      </div>
+      <div class="fg"><label>Procurement Budget (৳)</label><input type="number" id="s-proc-bgt" placeholder="37500" min="0"/></div>
+      <div class="fg full"><label>Supplier Notes</label><textarea id="s-sup-notes" placeholder="Supplier issues, lead times..."></textarea></div>
+    </div>
+    <div class="divider"></div>
+    <div class="sec-label">Stock Alerts</div>
+    <div id="stock-rows"></div>
+    <button class="btn-add" onclick="addStock()">＋ Add Stock Alert</button>
+  </div>
+
+  <div class="form-sec">
+    <div class="form-sec-title">📝 Notes for CEO</div>
+    <div class="fgrid2">
+      <div class="fg"><label>Customer Feedback</label><textarea id="s-cust" placeholder="Complaints, requests..."></textarea></div>
+      <div class="fg"><label>Action Required from CEO</label><textarea id="s-ceo-act" placeholder="Approve budget, decisions needed..."></textarea></div>
+      <div class="fg full"><label>Other Important Updates</label><textarea id="s-misc" placeholder="Anything else..."></textarea></div>
+    </div>
+  </div>
+
+  <button class="btn-submit" onclick="saveSales()">☁️ Save Sales Report to Cloud → Update Dashboard</button>
+</div>
+
+<script>
+/* ══════════════════════════════════════════════════
+   FIREBASE CONFIG — REPLACE WITH YOUR OWN KEYS
+   Get from: Firebase Console → Project Settings → Web App
+══════════════════════════════════════════════════ */
+const FIREBASE_CONFIG = {
+  apiKey:            "AIzaSyBBaSAa-nqt7XA1xdgoWwX3h0rVF62X9fU",
+  authDomain:        "jrfin-f41cb.firebaseapp.com",
+  projectId:         "jrfin-f41cb",
+  storageBucket:     "jrfin-f41cb.firebasestorage.app",
+  messagingSenderId: "533438293396",
+  appId:             "1:533438293396:web:5720a98dac08a1cee39b81"
+};
+
+/* ══════════════════════════════════════════════════
+   STATE
+══════════════════════════════════════════════════ */
+let db = null;
+let sessionToken = null;
+let currentWeekId = null;
+let M = null, S = null, ADS = [], PRODS = [], STKS = [];
+let prevWeekData = null;
+let srcChart = null;
+let adN = 0, prN = 0, stN = 0;
+
+/* ══════════════════════════════════════════════════
+   AUTH
+══════════════════════════════════════════════════ */
+async function doLogin() {
+  const pw = document.getElementById('login-pw').value;
+  const errEl = document.getElementById('login-err');
+  errEl.style.display = 'none';
+  if (!pw) return;
+  try {
+    const res = await fetch('/.netlify/functions/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: pw })
+    });
+    const data = await res.json();
+    if (res.ok && data.token) {
+      sessionToken = data.token;
+      sessionStorage.setItem('bb_token', sessionToken);
+      document.getElementById('login-screen').style.display = 'none';
+      initApp();
+    } else {
+      errEl.textContent = data.error || 'Incorrect password';
+      errEl.style.display = 'block';
+    }
+  } catch (e) {
+    // Fallback for local testing
+    errEl.textContent = 'Could not connect to auth server. Are you running on Netlify?';
+    errEl.style.display = 'block';
+  }
+}
+
+function doLogout() {
+  sessionStorage.removeItem('bb_token');
+  location.reload();
+}
+
+function checkAuth() {
+  const stored = sessionStorage.getItem('bb_token');
+  if (stored) {
+    sessionToken = stored;
+    document.getElementById('login-screen').style.display = 'none';
+    initApp();
+  }
+}
+
+/* ══════════════════════════════════════════════════
+   FIREBASE INIT
+══════════════════════════════════════════════════ */
+function initApp() {
+  try {
+    if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+    db = firebase.firestore();
+    setCloudStatus('saved', 'Connected');
+    loadWeeksList();
+  } catch (e) {
+    setCloudStatus('error', 'Firebase error');
+    console.error('Firebase init failed:', e);
+    toast('Firebase not configured. See SETUP.md', 'r');
+  }
+}
+
+function setCloudStatus(state, text) {
+  document.getElementById('cloudDot').className = 'cloud-dot ' + state;
+  document.getElementById('cloudStatus').textContent = text;
+}
+
+/* ══════════════════════════════════════════════════
+   WEEK MANAGEMENT
+══════════════════════════════════════════════════ */
+async function loadWeeksList() {
+  if (!db) return;
+  try {
+    const snap = await db.collection('reports').orderBy('createdAt', 'desc').limit(52).get();
+    const sel = document.getElementById('weekSelector');
+    sel.innerHTML = '<option value="">-- Select a week --</option>';
+    snap.forEach(doc => {
+      const opt = document.createElement('option');
+      opt.value = doc.id;
+      opt.textContent = doc.data().weekLabel || doc.id;
+      sel.appendChild(opt);
+    });
+    if (!snap.empty) {
+      const firstId = snap.docs[0].id;
+      sel.value = firstId;
+      loadWeek(firstId);
+    } else {
+      document.getElementById('nodata').style.display = 'block';
+      document.getElementById('dash').style.display = 'none';
+    }
+  } catch (e) {
+    console.error('loadWeeksList:', e);
+    setCloudStatus('error', 'Load failed');
+  }
+}
+
+async function loadWeek(weekId) {
+  if (!weekId || !db) return;
+  currentWeekId = weekId;
+  try {
+    setCloudStatus('saving', 'Loading...');
+    const doc = await db.collection('reports').doc(weekId).get();
+    if (!doc.exists) { setCloudStatus('error', 'Not found'); return; }
+    const data = doc.data();
+    M     = data.marketing   || null;
+    S     = data.sales       || null;
+    ADS   = data.ads         || [];
+    PRODS = data.products    || [];
+    STKS  = data.stockAlerts || [];
+
+    // Load previous week for AI comparison
+    const sel = document.getElementById('weekSelector');
+    const opts = Array.from(sel.options);
+    const idx = opts.findIndex(o => o.value === weekId);
+    if (idx >= 0 && idx < opts.length - 1) {
+      const prevId = opts[idx + 1].value;
+      const prevDoc = await db.collection('reports').doc(prevId).get();
+      prevWeekData = prevDoc.exists ? prevDoc.data() : null;
+    } else {
+      prevWeekData = null;
+    }
+
+    // Restore AI analysis if saved
+    if (data.aiAnalysis) {
+      renderAIContent(data.aiAnalysis, data.aiGeneratedAt);
+    } else {
+      resetAIPanel();
+    }
+
+    setCloudStatus('saved', 'Synced');
+    restoreForms();
+    renderDash();
+  } catch (e) {
+    console.error('loadWeek:', e);
+    setCloudStatus('error', 'Load error');
+  }
+}
+
+/* ══════════════════════════════════════════════════
+   SAVE TO FIRESTORE
+══════════════════════════════════════════════════ */
+async function saveToCloud(weekId, payload) {
+  if (!db) { toast('Firebase not connected', 'r'); return; }
+  setCloudStatus('saving', 'Saving...');
+  try {
+    await db.collection('reports').doc(weekId).set(payload, { merge: true });
+    // Refresh week selector
+    await loadWeeksList();
+    document.getElementById('weekSelector').value = weekId;
+    setCloudStatus('saved', 'Saved to cloud ✓');
+    toast('✅ Saved to cloud — all team members can now see this!', 'g');
+  } catch (e) {
+    console.error('saveToCloud:', e);
+    setCloudStatus('error', 'Save failed');
+    toast('Save failed: ' + e.message, 'r');
+  }
+}
+
+/* ══════════════════════════════════════════════════
+   COLLECT FORMS
+══════════════════════════════════════════════════ */
+const v = id => document.getElementById(id)?.value || '';
+const n = id => +document.getElementById(id)?.value || 0;
+function cAds(){  return [...document.querySelectorAll('#ads-rows .drow')].map(r=>({name:r.querySelector('.an')?.value||'',obj:r.querySelector('.ao')?.value||'sales',st:r.querySelector('.ast')?.value||'active',sp:+r.querySelector('.asp')?.value||0,im:+r.querySelector('.aim')?.value||0,ck:+r.querySelector('.ack')?.value||0,or:+r.querySelector('.aor')?.value||0,rv:+r.querySelector('.arv')?.value||0,nt:r.querySelector('.ant')?.value||''})); }
+function cPrds(){ return [...document.querySelectorAll('#prod-rows .drow')].map(r=>({name:r.querySelector('.pn')?.value||'',units:+r.querySelector('.pu')?.value||0,rev:+r.querySelector('.pr')?.value||0,perf:r.querySelector('.pp')?.value||'good',stock:+r.querySelector('.ps')?.value||0,rl:+r.querySelector('.prl')?.value||0})); }
+function cStks(){ return [...document.querySelectorAll('#stock-rows .drow')].map(r=>({name:r.querySelector('.sn')?.value||'',cur:+r.querySelector('.sc')?.value||0,qty:+r.querySelector('.sq')?.value||0,cost:+r.querySelector('.sk')?.value||0,urg:r.querySelector('.su')?.value||'soon'})); }
+
+function getWeekId(label) {
+  return (label || v('m-wlabel') || new Date().toISOString().slice(0, 10))
+    .toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-').slice(0, 40);
+}
+
+async function saveMkt() {
+  const weekLabel = v('m-wlabel') || 'Week ' + new Date().toLocaleDateString();
+  const weekId = getWeekId(weekLabel);
+  M = {
+    wlabel: weekLabel, rdate: v('m-rdate'), wstart: v('m-wstart'), wend: v('m-wend'),
+    spend: n('m-spend'), impr: n('m-impr'), clicks: n('m-clicks'),
+    adOrders: n('m-ad-orders'), adRev: n('m-ad-rev'), cpa: n('m-cpa'),
+    fbTgt: n('m-fb-tgt'), fbAct: n('m-fb-act'), fbMiss: v('m-fb-miss'),
+    igTgt: n('m-ig-tgt'), igAct: n('m-ig-act'), igMiss: v('m-ig-miss'),
+    reach: n('m-reach'), orgImpr: n('m-org-impr'), likes: n('m-likes'), eng: n('m-eng'),
+    orgOrders: n('m-org-orders'), orgRev: n('m-org-rev'),
+    best: v('m-best'), worked: v('m-worked'), prob: v('m-prob'),
+    plan: v('m-plan'), orgStrat: v('m-org-strat'), bgtRec: v('m-bgt-rec'),
+  };
+  ADS = cAds();
+  currentWeekId = weekId;
+  await saveToCloud(weekId, { weekLabel, marketing: M, ads: ADS, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+  renderDash();
+  sw('dashboard');
+}
+
+async function saveSales() {
+  const weekLabel = v('m-wlabel') || S?.wlabel || M?.wlabel || 'Week ' + new Date().toLocaleDateString();
+  const weekId = currentWeekId || getWeekId(weekLabel);
+  S = {
+    totOrd: n('s-tot-ord'), ordAds: n('s-ord-ads'), ordWa: n('s-ord-wa'),
+    ordFborg: n('s-ord-fborg'), ordWeb: n('s-ord-web'), ordOth: n('s-ord-oth'),
+    del: n('s-del'), pend: n('s-pend'), canc: n('s-canc'),
+    rev: n('s-rev'), revAds: n('s-rev-ads'), revOrg: n('s-rev-org'), aov: n('s-aov'),
+    mthTgt: n('s-mth-tgt'), mthAch: n('s-mth-ach'),
+    mthOrdTgt: n('s-mth-ord-tgt'), mthOrdAch: n('s-mth-ord-ach'),
+    wkNum: +document.getElementById('s-wk-num').value || 1,
+    ontrack: v('s-ontrack'), reason: v('s-reason'),
+    reorder: v('s-reorder'), procBgt: n('s-proc-bgt'), supNotes: v('s-sup-notes'),
+    cust: v('s-cust'), ceoAct: v('s-ceo-act'), misc: v('s-misc'),
+    newCust: n('s-new-cust'), retCust: n('s-ret-cust'), totCust: n('s-tot-cust'),
+    repeatInt: v('s-repeat-int'), returnReason: v('s-return-reason'), newReason: v('s-new-reason'),
+    waConv: n('s-wa-conv'), waConvOrd: n('s-wa-conv-ord'), waConvRev: n('s-wa-conv-rev'),
+    fbConv: n('s-fb-conv'), fbConvOrd: n('s-fb-conv-ord'), fbConvRev: n('s-fb-conv-rev'),
+    fbCmtConv: n('s-fb-cmt-conv'), fbCmtOrd: n('s-fb-cmt-ord'), fbCmtRev: n('s-fb-cmt-rev'),
+    phConv: n('s-ph-conv'), phConvOrd: n('s-ph-conv-ord'), phConvRev: n('s-ph-conv-rev'),
+    webConv: n('s-web-conv'), webConvOrd: n('s-web-conv-ord'), webConvRev: n('s-web-conv-rev'),
+    waResp: v('s-wa-resp'), fbResp: v('s-fb-resp'),
+    missedConv: n('s-missed-conv'), missedReason: v('s-missed-reason'),
+  };
+  PRODS = cPrds(); STKS = cStks();
+  await saveToCloud(weekId, {
+    weekLabel: weekLabel, sales: S, products: PRODS, stockAlerts: STKS,
+    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+  });
+  renderDash();
+  sw('dashboard');
+}
+
+/* ══════════════════════════════════════════════════
+   AI ANALYSIS
+══════════════════════════════════════════════════ */
+async function generateAI() {
+  if (!M && !S) { toast('Submit at least one report first', 'r'); return; }
+  const btn = document.getElementById('btnAI');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="ai-spinner" style="width:16px;height:16px;border-width:2px;display:inline-block"></span> Analysing...';
+
+  document.getElementById('aiContent').innerHTML = `
+    <div class="ai-loading" style="background:#fff;border-radius:var(--rsm)">
+      <div class="ai-spinner"></div>
+      <p>Claude is reading your weekly data and writing your CEO briefing...<br><small style="color:var(--muted)">Usually takes 10–20 seconds</small></p>
+    </div>`;
+
+  try {
+    const res = await fetch('/.netlify/functions/ai-analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken || '' },
+      body: JSON.stringify({
+        currentWeek: { marketing: M, sales: S },
+        previousWeek: prevWeekData ? { marketing: prevWeekData.marketing, sales: prevWeekData.sales } : null,
+        ads: ADS, products: PRODS, stockAlerts: STKS
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'AI error');
+
+    const now = new Date().toLocaleString();
+    renderAIContent(data.analysis, now);
+
+    // Save AI analysis to Firestore
+    if (db && currentWeekId) {
+      await db.collection('reports').doc(currentWeekId).set(
+        { aiAnalysis: data.analysis, aiGeneratedAt: now },
+        { merge: true }
+      );
+    }
+    toast('✅ AI briefing generated & saved!', 'g');
+  } catch (e) {
+    document.getElementById('aiContent').innerHTML = `<div class="abox abox-r" style="margin:0"><div class="abox-title">AI Error</div><div class="abox-text">${e.message}<br><br>Make sure ANTHROPIC_API_KEY is set in Netlify environment variables.</div></div>`;
+    toast('AI generation failed', 'r');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<span>🧠</span> Regenerate Analysis';
+  }
+}
+
+function renderAIContent(analysis, generatedAt) {
+  const html = marked.parse(analysis);
+  document.getElementById('aiContent').innerHTML = `<div class="ai-body">${html}</div>`;
+  document.getElementById('aiMeta').textContent = generatedAt ? `Generated: ${generatedAt}` : 'AI briefing ready';
+  document.getElementById('btnAI').innerHTML = '<span>🔄</span> Regenerate';
+}
+
+function resetAIPanel() {
+  document.getElementById('aiContent').innerHTML = `
+    <div class="no-data" style="background:#fff;border-radius:var(--rsm);padding:24px">
+      <div style="font-size:32px;margin-bottom:10px">🤖</div>
+      <h3>No AI briefing for this week yet</h3>
+      <p>Click <strong>Generate AI Analysis</strong> to get your CEO briefing from Claude.</p>
+    </div>`;
+  document.getElementById('aiMeta').textContent = 'Not yet generated for this week';
+  document.getElementById('btnAI').innerHTML = '<span>🧠</span> Generate AI Analysis';
+  document.getElementById('btnAI').disabled = false;
+}
+
+/* ══════════════════════════════════════════════════
+   TABS
+══════════════════════════════════════════════════ */
+function sw(t) {
+  ['dashboard','marketing','sales'].forEach((n, i) => {
+    document.querySelectorAll('.tab')[i].classList.toggle('active', n === t);
+    document.getElementById('page-' + n).classList.toggle('active', n === t);
+  });
+  if (t === 'dashboard') renderDash();
+}
+
+/* ══════════════════════════════════════════════════
+   DYNAMIC ROWS
+══════════════════════════════════════════════════ */
+function addAd(d) {
+  adN++;
+  const c = document.getElementById('ads-rows');
+  const el = document.createElement('div'); el.className = 'drow'; el.id = 'ar' + adN;
+  el.innerHTML = `<div class="drow-hdr"><span class="drow-title">Ad #${adN}</span><button class="btn-del" onclick="document.getElementById('ar${adN}').remove()">Remove</button></div>
+  <div class="fgrid3">
+    <div class="fg"><label>Ad Name</label><input type="text" class="an" placeholder="Toy Bundle Video" value="${d?.name||''}"/></div>
+    <div class="fg"><label>Objective</label><select class="ao"><option value="sales" ${d?.obj==='sales'?'selected':''}>Sales</option><option value="traffic" ${d?.obj==='traffic'?'selected':''}>Traffic</option><option value="awareness" ${d?.obj==='awareness'?'selected':''}>Awareness</option><option value="engagement" ${d?.obj==='engagement'?'selected':''}>Engagement</option></select></div>
+    <div class="fg"><label>Status</label><select class="ast"><option value="active" ${d?.st==='active'?'selected':''}>✅ Active</option><option value="paused" ${d?.st==='paused'?'selected':''}>⏸ Paused</option><option value="testing" ${d?.st==='testing'?'selected':''}>🧪 Testing</option></select></div>
+    <div class="fg"><label>Budget Spent (৳)</label><input type="number" class="asp" placeholder="1500" min="0" value="${d?.sp||''}"/></div>
+    <div class="fg"><label>Impressions</label><input type="number" class="aim" placeholder="18000" min="0" value="${d?.im||''}"/></div>
+    <div class="fg"><label>Clicks</label><input type="number" class="ack" placeholder="450" min="0" value="${d?.ck||''}"/></div>
+    <div class="fg"><label>Orders</label><input type="number" class="aor" placeholder="12" min="0" value="${d?.or||''}"/></div>
+    <div class="fg"><label>Revenue (৳)</label><input type="number" class="arv" placeholder="14400" min="0" value="${d?.rv||''}"/></div>
+    <div class="fg"><label>Performance Note</label><input type="text" class="ant" placeholder="Why working / not working" value="${d?.nt||''}"/></div>
+  </div>`;
+  c.appendChild(el);
+}
+function addProd(d) {
+  prN++;
+  const c = document.getElementById('prod-rows');
+  const el = document.createElement('div'); el.className = 'drow'; el.id = 'pr' + prN;
+  el.innerHTML = `<div class="drow-hdr"><span class="drow-title">Product #${prN}</span><button class="btn-del" onclick="document.getElementById('pr${prN}').remove()">Remove</button></div>
+  <div class="fgrid3">
+    <div class="fg"><label>Product Name</label><input type="text" class="pn" placeholder="Wooden Block Set" value="${d?.name||''}"/></div>
+    <div class="fg"><label>Units Sold</label><input type="number" class="pu" placeholder="24" min="0" value="${d?.units||''}"/></div>
+    <div class="fg"><label>Revenue (৳)</label><input type="number" class="pr" placeholder="28800" min="0" value="${d?.rev||''}"/></div>
+    <div class="fg"><label>Performance</label><select class="pp"><option value="top" ${d?.perf==='top'?'selected':''}>🔥 Top</option><option value="good" ${d?.perf==='good'?'selected':''}>✅ Good</option><option value="slow" ${d?.perf==='slow'?'selected':''}>⚠️ Slow</option><option value="dead" ${d?.perf==='dead'?'selected':''}>❌ Dead</option></select></div>
+    <div class="fg"><label>Current Stock</label><input type="number" class="ps" placeholder="45" min="0" value="${d?.stock||''}"/></div>
+    <div class="fg"><label>Reorder Level</label><input type="number" class="prl" placeholder="20" min="0" value="${d?.rl||''}"/></div>
+  </div>`;
+  c.appendChild(el);
+}
+function addStock(d) {
+  stN++;
+  const c = document.getElementById('stock-rows');
+  const el = document.createElement('div'); el.className = 'drow'; el.id = 'st' + stN;
+  el.innerHTML = `<div class="drow-hdr"><span class="drow-title">Stock Alert #${stN}</span><button class="btn-del" onclick="document.getElementById('st${stN}').remove()">Remove</button></div>
+  <div class="fgrid3">
+    <div class="fg"><label>Product</label><input type="text" class="sn" value="${d?.name||''}"/></div>
+    <div class="fg"><label>Current Stock</label><input type="number" class="sc" min="0" value="${d?.cur||''}"/></div>
+    <div class="fg"><label>Qty to Order</label><input type="number" class="sq" min="0" value="${d?.qty||''}"/></div>
+    <div class="fg"><label>Est. Cost (৳)</label><input type="number" class="sk" min="0" value="${d?.cost||''}"/></div>
+    <div class="fg"><label>Urgency</label><select class="su"><option value="urgent" ${d?.urg==='urgent'?'selected':''}>🔴 Urgent</option><option value="soon" ${d?.urg==='soon'?'selected':''}>🟡 Soon</option><option value="planned" ${d?.urg==='planned'?'selected':''}>🟢 Planned</option></select></div>
+  </div>`;
+  c.appendChild(el);
+}
+
+/* ══════════════════════════════════════════════════
+   RENDER DASHBOARD
+══════════════════════════════════════════════════ */
+const fmt = n => (n || 0).toLocaleString('en-BD');
+const pct = (a, b) => b > 0 ? Math.min(100, Math.round(a / b * 100)) : 0;
+
+function renderDash() {
+  const has = M || S;
+  document.getElementById('nodata').style.display = has ? 'none' : 'block';
+  document.getElementById('dash').style.display   = has ? 'block' : 'none';
+  if (!has) return;
+
+  const totOrd = S?.totOrd || 0;
+  const totRev  = S?.rev   || 0;
+  const mthTgt  = S?.mthTgt || 0;
+  const mthAch  = S?.mthAch || 0;
+  const adSpend = M?.spend  || 0;
+  const adRev   = S?.revAds || M?.adRev || 0;
+  const roas    = adSpend > 0 ? (adRev / adSpend).toFixed(1) : '—';
+  const mthPct  = pct(mthAch, mthTgt);
+  const aov     = S?.aov || (totOrd > 0 ? Math.round(totRev / totOrd) : 0);
+
+  document.getElementById('k-orders').textContent = totOrd;
+  document.getElementById('k-orders-sub').innerHTML = `Paid: <b>${S?.ordAds||0}</b> · WA: <b>${S?.ordWa||0}</b> · Organic: <b>${(S?.ordFborg||0)+(S?.ordWeb||0)}</b>`;
+  document.getElementById('k-rev').textContent = '৳' + fmt(totRev);
+  document.getElementById('k-rev-sub').textContent = 'Avg order: ৳' + fmt(aov);
+  const mthCol = mthPct >= 75 ? 'var(--green)' : mthPct >= 50 ? 'var(--yellow)' : 'var(--red)';
+  document.getElementById('k-mth').innerHTML = `<span style="color:${mthCol}">${mthPct}%</span>`;
+  document.getElementById('k-mth-sub').innerHTML = '৳' + fmt(mthAch) + ' of ৳' + fmt(mthTgt);
+  document.getElementById('k-ads').textContent = '৳' + fmt(adSpend);
+  const cpa = S?.ordAds > 0 ? Math.round(adSpend / S.ordAds) : 0;
+  document.getElementById('k-roas').textContent = `ROAS: ${roas}x  ·  CPA: ৳${cpa > 0 ? fmt(cpa) : '—'}`;
+
+  renderSrcChart(); renderMthProg(); renderAdsTable(); renderChannels();
+  renderStock(); renderCustBreakdown(); renderSocial(); renderInsights(); renderNotes();
+}
+
+function renderSrcChart() {
+  const ctx = document.getElementById('srcChart').getContext('2d');
+  const vals = [S?.ordAds||0, S?.ordWa||0, S?.ordFborg||0, S?.ordWeb||0, S?.ordOth||0];
+  const lbls = ['Facebook Ads','WhatsApp','FB Organic','Website','Other'];
+  const cols = ['#6C5CE7','#00B894','#F7B731','#0984E3','#E17055'];
+  if (srcChart) srcChart.destroy();
+  srcChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: { labels: lbls, datasets: [{ data: vals, backgroundColor: cols, borderColor: '#fff', borderWidth: 3, hoverBorderWidth: 4 }] },
+    options: { responsive: true, maintainAspectRatio: false, cutout: '62%', plugins: { legend: { position: 'bottom', labels: { color: '#6B718A', font: { size: 11 }, padding: 12, boxWidth: 11, usePointStyle: true } } } }
+  });
+  const tot = S?.totOrd || 1;
+  document.getElementById('srcSum').innerHTML = `<span style="color:var(--purple);font-weight:700">${pct(S?.ordAds||0,tot)}%</span> Paid Ads &nbsp;·&nbsp; <span style="color:var(--green);font-weight:700">${pct((S?.ordFborg||0)+(S?.ordWa||0)+(S?.ordWeb||0),tot)}%</span> Organic + WA`;
+}
+
+function renderMthProg() {
+  if (!S) { document.getElementById('mthProg').innerHTML = '<div class="no-data" style="padding:16px"><p>No data</p></div>'; return; }
+  const rP = pct(S.mthAch, S.mthTgt), oP = pct(S.mthOrdAch, S.mthOrdTgt);
+  const rc = rP >= 75 ? 'var(--green)' : rP >= 50 ? 'var(--yellow)' : 'var(--red)';
+  const oc = oP >= 75 ? 'var(--green)' : oP >= 50 ? 'var(--yellow)' : 'var(--red)';
+  const exp = [25, 50, 75, 100][(S.wkNum||1)-1];
+  const onPace = rP >= exp - 6;
+  const gap = S.mthTgt - S.mthAch;
+  const wLeft = 4 - (S.wkNum || 1);
+  document.getElementById('mthProg').innerHTML = `
+    <div style="font-size:11px;color:var(--muted);font-weight:600;margin-bottom:14px;text-transform:uppercase;letter-spacing:.5px">Week ${S.wkNum||1} of 4 — Expected: ${exp}%</div>
+    <div class="prog-row"><div class="prog-lbl"><span>Revenue</span><strong style="color:${rc}">${rP}%</strong></div><div class="prog-bg"><div class="prog-fill" style="width:${rP}%;background:${rc}"></div></div><div class="prog-note">৳${fmt(S.mthAch)} of ৳${fmt(S.mthTgt)}</div></div>
+    <div class="prog-row" style="margin-bottom:16px"><div class="prog-lbl"><span>Orders</span><strong style="color:${oc}">${oP}%</strong></div><div class="prog-bg"><div class="prog-fill" style="width:${oP}%;background:${oc}"></div></div><div class="prog-note">${S.mthOrdAch||0} of ${S.mthOrdTgt||0}</div></div>
+    <div class="pace-block"><div class="pace-status" style="color:${onPace?'var(--green)':'var(--red)'}">${onPace?'✅ On pace':'⚠️ Behind pace'}</div>${gap>0&&wLeft>0?`<div class="pace-detail">Need ৳${fmt(Math.ceil(gap/wLeft))}/week × ${wLeft} week${wLeft>1?'s':''}</div>`:''}<div class="pace-detail" style="font-style:italic;margin-top:4px">"${S.reason||''}"</div></div>
+    <div style="display:flex;justify-content:space-between;margin-top:12px;font-size:12px;color:var(--sub)"><span>Cancelled: ${S.canc||0}</span><span>Delivery: <strong>${S.totOrd>0?pct(S.del||0,S.totOrd):0}%</strong></span></div>`;
+}
+
+function renderAdsTable() {
+  const el = document.getElementById('adsTable');
+  if (!ADS || !ADS.length) { el.innerHTML = '<div class="no-data" style="padding:20px"><p>No ad data yet</p></div>'; return; }
+  const rows = ADS.map(a => {
+    const roas = a.sp > 0 ? (a.rv / a.sp).toFixed(1) : '—';
+    const ctr = a.im > 0 ? ((a.ck / a.im) * 100).toFixed(2) + '%' : '—';
+    const cpa = a.or > 0 ? '৳' + fmt(Math.round(a.sp / a.or)) : '—';
+    const rn = parseFloat(roas);
+    let bc, bl;
+    if (a.st === 'paused') { bc = 'bg-m'; bl = '⏸ Paused'; }
+    else if (rn >= 6) { bc = 'bg-g'; bl = '🔥 Excellent'; }
+    else if (rn >= 4) { bc = 'bg-g'; bl = '✅ High'; }
+    else if (rn >= 2) { bc = 'bg-b'; bl = '👍 Good'; }
+    else if (rn > 0)  { bc = 'bg-y'; bl = '⚠️ Weak'; }
+    else              { bc = 'bg-m'; bl = '🧪 Testing'; }
+    const rc = rn >= 4 ? 'var(--green)' : rn >= 2 ? 'var(--blue)' : 'var(--red)';
+    return `<tr><td><strong>${a.name||'Unnamed'}</strong><br><span style="font-size:10px;color:var(--muted)">${a.obj}</span></td><td>৳${fmt(a.sp)}</td><td>${fmt(a.im)}</td><td>${ctr}</td><td>${a.or}</td><td>৳${fmt(a.rv)}</td><td><strong style="color:${rc}">${roas}x</strong></td><td>${cpa}</td><td><span class="badge ${bc}">${bl}</span></td><td style="max-width:140px;font-size:11px;color:var(--sub)">${a.nt||'—'}</td></tr>`;
+  }).join('');
+  el.innerHTML = `<div class="tscroll"><table class="dtable"><thead><tr><th>Ad</th><th>Spend</th><th>Impr.</th><th>CTR</th><th>Orders</th><th>Revenue</th><th>ROAS</th><th>CPA</th><th>Status</th><th>Note</th></tr></thead><tbody>${rows}</tbody></table></div>${M?.bgtRec?`<div class="abox abox-p" style="margin-top:12px"><div class="abox-title">💬 Team Budget Rec.</div><div class="abox-text">${M.bgtRec}</div></div>`:''}`;
+}
+
+function renderChannels() {
+  const el = document.getElementById('channelCards');
+  if (!S) { el.innerHTML = '<div class="no-data" style="padding:14px"><p>No data yet</p></div>'; return; }
+  const channels = [
+    { name: 'WhatsApp',     icon: '💬', color: '#25D366', light: '#E8FDF1', conv: S.waConv||0,     ord: S.waConvOrd||0,    rev: S.waConvRev||0,    resp: S.waResp },
+    { name: 'FB Messenger', icon: '📘', color: '#0084FF', light: '#E8F4FF', conv: S.fbConv||0,     ord: S.fbConvOrd||0,    rev: S.fbConvRev||0,    resp: S.fbResp },
+    { name: 'FB Comments',  icon: '💭', color: '#6C5CE7', light: '#EDE9FF', conv: S.fbCmtConv||0,  ord: S.fbCmtOrd||0,     rev: S.fbCmtRev||0,     resp: '' },
+    { name: 'Phone',        icon: '📞', color: '#E17055', light: '#FEF0EC', conv: S.phConv||0,     ord: S.phConvOrd||0,    rev: S.phConvRev||0,     resp: '' },
+    { name: 'Website',      icon: '🌐', color: '#0984E3', light: '#E8F4FE', conv: S.webConv||0,    ord: S.webConvOrd||0,   rev: S.webConvRev||0,   resp: '' },
+  ].filter(c => c.conv > 0 || c.ord > 0);
+
+  const totalConv = channels.reduce((s, c) => s + c.conv, 0);
+  const totalOrd  = channels.reduce((s, c) => s + c.ord,  0);
+  const overallCVR = totalConv > 0 ? Math.round(totalOrd / totalConv * 100) : 0;
+  const ranked = [...channels].sort((a, b) => (b.conv > 0 ? b.ord/b.conv : 0) - (a.conv > 0 ? a.ord/a.conv : 0));
+  const maxCvr = ranked[0] && ranked[0].conv > 0 ? ranked[0].ord / ranked[0].conv : 1;
+  const rankCls = ['pr1','pr2','pr3','pr4','pr5'];
+
+  el.innerHTML = `
+    <div class="g2" style="margin-bottom:14px">
+      <div class="stat-mini"><div class="slabel">Total Conversations</div><div class="sval">${totalConv}</div></div>
+      <div class="stat-mini" style="background:var(--green-l);border-color:#00B89422"><div class="slabel">Overall CVR</div><div class="sval" style="color:var(--green)">${overallCVR}%</div></div>
+    </div>
+    ${ranked.map((c, i) => {
+      const cvr = c.conv > 0 ? Math.round(c.ord / c.conv * 100) : 0;
+      const barW = maxCvr > 0 ? Math.round((c.ord / (c.conv||1)) / maxCvr * 100) : 0;
+      const respMap = { '<1hr': '✅ Fast', '1-3hr': '👍 OK', '3-8hr': '⚠️ Slow', '>8hr': '🔴 Too slow' };
+      return `<div class="priority-row">
+        <div class="pr-rank ${rankCls[i]}">#${i+1}</div>
+        <div class="pr-info">
+          <div class="pr-name">${c.icon} ${c.name}</div>
+          <div class="pr-detail">${c.conv} convs · ${c.ord} orders · ৳${fmt(c.rev)}${c.resp&&respMap[c.resp]?' · '+respMap[c.resp]:''}</div>
+        </div>
+        <div class="pr-bar-wrap"><div class="pr-bar-bg"><div class="pr-bar-fill" style="width:${barW}%;background:${c.color}"></div></div></div>
+        <div class="pr-cvr" style="color:${cvr>=30?'var(--green)':cvr>=15?'var(--yellow)':'var(--red)'}">${cvr}%</div>
+      </div>`;
+    }).join('')}
+    ${S.missedConv>0?`<div class="abox abox-r" style="margin-top:10px"><div class="abox-title">⚠️ ${S.missedConv} Missed Conversations</div><div class="abox-text">${S.missedReason||'No reason given. Every missed conv = lost revenue.'}</div></div>`:''}
+    <div class="abox abox-p" style="margin-top:10px"><div class="abox-title">💡 Priority</div><div class="abox-text">Focus your team on <strong>${ranked[0]?.name||'—'}</strong> — highest conversion rate this week.</div></div>`;
+}
+
+function renderCustBreakdown() {
+  const el = document.getElementById('custBreakdown');
+  if (!S || (!S.newCust && !S.retCust)) { el.innerHTML = '<div class="no-data" style="padding:14px"><p>No customer data yet</p></div>'; return; }
+  const tot = S.totCust || S.totOrd || 1;
+  const newP = pct(S.newCust||0, tot);
+  const retP = pct(S.retCust||0, tot);
+  el.innerHTML = `
+    <div class="g4 mb">
+      <div class="kpi" style="padding:16px"><div class="kpi-stripe" style="background:linear-gradient(90deg,var(--blue),var(--teal))"></div><div class="kpi-label">New Customers</div><div class="kpi-val" style="font-size:26px">${S.newCust||0}</div><div class="kpi-sub">${newP}% of total · From: ${S.newReason||'—'}</div></div>
+      <div class="kpi" style="padding:16px"><div class="kpi-stripe" style="background:linear-gradient(90deg,var(--green),var(--teal))"></div><div class="kpi-label">Returning</div><div class="kpi-val" style="font-size:26px">${S.retCust||0}</div><div class="kpi-sub">${retP}% · Because: ${S.returnReason||'—'}</div></div>
+      <div class="kpi" style="padding:16px"><div class="kpi-stripe" style="background:linear-gradient(90deg,var(--purple),var(--purple-m))"></div><div class="kpi-label">Repeat Rate</div><div class="kpi-val" style="font-size:26px;color:${retP>=30?'var(--green)':'var(--red)'}">${retP}%</div><div class="kpi-sub">${retP>=30?'✅ Healthy loyalty':'⚠️ Below target (30%)'}</div></div>
+      <div class="kpi" style="padding:16px"><div class="kpi-stripe" style="background:linear-gradient(90deg,var(--yellow),var(--orange))"></div><div class="kpi-label">Repeat Interval</div><div class="kpi-val" style="font-size:18px;margin-top:6px">${S.repeatInt||'—'}</div><div class="kpi-sub">Customer return cycle</div></div>
+    </div>
+    ${retP<25?`<div class="abox abox-y"><div class="abox-title">⚠️ Repeat Rate Below 25% — Retention Needs Attention</div><div class="abox-text">Industry avg for toys: 30–35%. Send a follow-up WhatsApp to every buyer 2–3 weeks after purchase. Build a loyalty programme.</div></div>`:''}
+    ${retP>=30?`<div class="abox abox-g"><div class="abox-title">✅ Strong Loyalty — ${retP}% Returning</div><div class="abox-text">Leverage this: ask loyal customers for reviews, referrals, and UGC content. They're your best marketing asset.</div></div>`:''}`;
+}
+
+function renderSocial() {
+  const el = document.getElementById('socialPerf');
+  if (!M) { el.innerHTML = '<div class="no-data" style="padding:16px"><p>No data</p></div>'; return; }
+  const fbP = pct(M.fbAct, M.fbTgt), igP = pct(M.igAct, M.igTgt);
+  const fbC = fbP>=100?'var(--green)':fbP>=70?'var(--yellow)':'var(--red)';
+  const igC = igP>=100?'var(--green)':igP>=70?'var(--yellow)':'var(--red)';
+  el.innerHTML = `
+    <div class="soc-grid">
+      <div class="soc-card"><div style="font-size:22px;margin-bottom:5px">📘</div><div style="font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">Facebook</div><div style="font-size:22px;font-weight:800;color:${fbC}">${M.fbAct}/${M.fbTgt}</div><div style="font-size:10px;color:var(--sub);margin-top:2px">${fbP}% of target</div></div>
+      <div class="soc-card"><div style="font-size:22px;margin-bottom:5px">📸</div><div style="font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">Instagram</div><div style="font-size:22px;font-weight:800;color:${igC}">${M.igAct}/${M.igTgt}</div><div style="font-size:10px;color:var(--sub);margin-top:2px">${igP}% of target</div></div>
+      <div class="soc-card"><div style="font-size:22px;margin-bottom:5px">👁️</div><div style="font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">Organic Reach</div><div style="font-size:22px;font-weight:800">${M.reach>=1000?(M.reach/1000).toFixed(1)+'K':M.reach||0}</div><div style="font-size:10px;color:var(--sub);margin-top:2px">this week</div></div>
+    </div>
+    <div class="stat-row"><div class="stat-mini"><div class="slabel">Impressions</div><div class="sval">${fmt(M.orgImpr)}</div></div><div class="stat-mini"><div class="slabel">Likes</div><div class="sval">${fmt(M.likes)}</div></div><div class="stat-mini"><div class="slabel">Cmt+Shares</div><div class="sval">${fmt(M.eng)}</div></div></div>
+    <div class="stat-row" style="margin-bottom:10px"><div class="stat-mini" style="background:var(--green-l);border-color:#00B89422"><div class="slabel">Organic Orders</div><div class="sval" style="color:var(--green)">${M.orgOrders||0}</div></div><div class="stat-mini" style="background:var(--green-l);border-color:#00B89422"><div class="slabel">Organic Revenue</div><div class="sval" style="color:var(--green)">৳${fmt(M.orgRev||0)}</div></div></div>
+    ${(M.fbMiss||M.igMiss)?`<div class="abox abox-y"><div class="abox-title">⚠️ Missed Posts</div><div class="abox-text">${[M.fbMiss&&'FB: '+M.fbMiss,M.igMiss&&'IG: '+M.igMiss].filter(Boolean).join(' · ')}</div></div>`:''}
+    ${M.best?`<div style="font-size:12px;color:var(--sub);margin-top:10px"><strong style="color:var(--text)">🌟 Best:</strong> ${M.best}</div>`:''}`;
+}
+
+function renderInsights() {
+  const ins = [], decs = [];
+  if (S) {
+    const mP = pct(S.mthAch, S.mthTgt);
+    const exp = [25, 50, 75, 100][(S.wkNum||1)-1];
+    const gap = S.mthTgt - S.mthAch;
+    const wL  = 4 - (S.wkNum||1);
+    if (mP < exp - 8) {
+      ins.push({ t:'bad', i:'🚨', h:`${exp-mP}% Behind Monthly Pace`, b:`Gap: ৳${fmt(gap)}. Need ৳${fmt(Math.ceil(gap/(wL||1)))}/week for ${wL} week${wL!==1?'s':''} remaining.` });
+      decs.push({ title:'🔴 Close Revenue Gap', items:['Increase Meta ad budget this week','Run a weekend flash sale / bundle promo','WhatsApp broadcast to past customers','Activate retargeting campaign'] });
+    } else if (mP >= exp + 8) {
+      ins.push({ t:'good', i:'🎉', h:`Ahead of Monthly Target by ${mP-exp}%`, b:'Excellent momentum. Consider reinvesting surplus into next month\'s ad creative.' });
+    }
+    const delRate = S.totOrd > 0 ? pct(S.del, S.totOrd) : 0;
+    if (delRate < 80 && S.totOrd > 0) ins.push({ t:'warn', i:'🚚', h:`Delivery Rate ${delRate}% — Needs Attention`, b:`${S.pend} orders pending. Low delivery rate damages customer trust and repeat orders.` });
+    const paidP = pct(S.ordAds||0, S.totOrd||1);
+    if (paidP > 65 && S.totOrd > 0) {
+      ins.push({ t:'warn', i:'⚠️', h:`${paidP}% of Sales Depend on Paid Ads`, b:'Revenue is fragile — if ads pause, sales collapse. Grow organic channels in parallel.' });
+      decs.push({ title:'🌱 Grow Organic', items:['Post 7+/week: unboxings, product demos','Build WhatsApp broadcast list from every buyer','UGC contest — customers post photos tagging you','2–3 mommy blogger partnerships'] });
+    }
+    if (S.ceoAct) ins.push({ t:'act', i:'📋', h:'Action Required from You', b:S.ceoAct });
+  }
+  if (ADS && ADS.length) {
+    const active = ADS.filter(a => a.st === 'active' && a.sp > 0);
+    const weak   = active.filter(a => a.rv / a.sp < 2);
+    const strong = active.filter(a => a.rv / a.sp >= 4);
+    if (weak.length)   ins.push({ t:'warn', i:'📉', h:`${weak.length} Ad${weak.length>1?'s':''} Have Weak ROAS`, b:`${weak.map(a=>a.name||'Unnamed').join(', ')} — spending without converting.` });
+    if (strong.length) {
+      ins.push({ t:'good', i:'🚀', h:`${strong.length} Ad${strong.length>1?'s':''} at 4x+ ROAS`, b:`${strong.map(a=>a.name||'Unnamed').join(', ')} — scale these now.` });
+      decs.push({ title:'📣 Scale Winners', items:[...strong.map(a=>`Increase "${a.name||'Ad'}" budget 30–50%`),'Create lookalike audience from converters','Duplicate best ad into new audiences'] });
+    }
+  }
+  if (!ins.length) ins.push({ t:'good', i:'✅', h:'No Critical Issues', b:'All KPIs healthy. Keep the momentum.' });
+  document.getElementById('insights').innerHTML = ins.map(i => `<div class="insight"><div class="ins-ico ${i.t==='good'?'good':i.t==='warn'?'warn':i.t==='bad'?'bad':'act'}">${i.i}</div><div class="ins-txt"><h4>${i.h}</h4><p>${i.b}</p></div></div>`).join('');
+  document.getElementById('decisions').innerHTML = decs.length ? `<div class="dec-grid">${decs.map(d=>`<div class="dec-card"><h4>${d.title}</h4><ul>${d.items.map(it=>`<li>${it}</li>`).join('')}</ul></div>`).join('')}</div>` : '<div class="no-data" style="padding:10px"><p>Submit full reports for CEO actions</p></div>';
+}
+
+function renderStock() {
+  const el = document.getElementById('stockAlerts');
+  const lowP = (PRODS||[]).filter(p => p.stock > 0 && p.rl > 0 && p.stock <= p.rl);
+  if ((!STKS||!STKS.length) && !lowP.length) { el.innerHTML = '<div class="abox abox-g"><div class="abox-title">✅ Stock OK</div><div class="abox-text">No alerts this week.</div></div>'; return; }
+  let html = '';
+  (STKS||[]).forEach(s => {
+    const uc = s.urg==='urgent'?'var(--red)':s.urg==='soon'?'var(--yellow)':'var(--green)';
+    const ud = s.urg==='urgent'?'🔴 Urgent':s.urg==='soon'?'🟡 Soon':'🟢 Planned';
+    html += `<div class="stock-item"><div><div style="font-weight:600;font-size:13px">${s.name}</div><div style="font-size:11px;color:var(--sub)">Stock: ${s.cur} · Order: ${s.qty}</div></div><div style="text-align:right"><div style="font-size:11px;color:${uc};font-weight:700;margin-bottom:2px">${ud}</div><div style="font-weight:800">৳${fmt(s.cost)}</div></div></div>`;
+  });
+  lowP.forEach(p => { html += `<div class="stock-item"><div><div style="font-weight:600;font-size:13px">${p.name}</div><div style="font-size:11px;color:var(--sub)">Stock: ${p.stock} (below reorder level ${p.rl})</div></div><span class="badge bg-r">Auto-alert</span></div>`; });
+  const tot = (STKS||[]).reduce((s,i)=>s+i.cost,0);
+  if (tot > 0) html += `<div style="margin-top:14px;padding:14px;background:var(--purple-l);border:1px solid #D5CDFF;border-radius:var(--rsm)"><div style="font-size:11px;color:var(--purple);font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Total Procurement Needed</div><div style="font-size:26px;font-weight:800;color:var(--purple)">৳${fmt(tot)}</div></div>`;
+  if (S?.supNotes) html += `<div class="abox abox-y" style="margin-top:10px"><div class="abox-title">⚠️ Supplier Note</div><div class="abox-text">${S.supNotes}</div></div>`;
+  el.innerHTML = html;
+}
+
+function renderNotes() {
+  const sn = document.getElementById('salesNotes');
+  const topP  = (PRODS||[]).filter(p=>p.perf==='top'||p.perf==='good').map(p=>`${p.name} (${p.units})`).join(', ');
+  const slowP = (PRODS||[]).filter(p=>p.perf==='slow'||p.perf==='dead').map(p=>p.name).join(', ');
+  sn.innerHTML = S ? [
+    topP  ? `<div class="note-item"><div class="note-lbl">Top Products</div><div class="note-val" style="color:var(--green)">${topP}</div></div>` : '',
+    slowP ? `<div class="note-item"><div class="note-lbl">Slow / Dead Stock</div><div class="note-val" style="color:var(--yellow)">${slowP}</div></div>` : '',
+    S.cust ? `<div class="note-item"><div class="note-lbl">Customer Feedback</div><div class="note-val">${S.cust}</div></div>` : '',
+    M?.worked ? `<div class="note-item"><div class="note-lbl">What Worked (Marketing)</div><div class="note-val">${M.worked}</div></div>` : '',
+    S.ceoAct ? `<div class="abox abox-r"><div class="abox-title">📋 CEO Action Required</div><div class="abox-text">${S.ceoAct}</div></div>` : '',
+  ].join('') || '<div class="no-data" style="padding:16px"><p>No notes</p></div>'
+  : '<div class="no-data" style="padding:16px"><p>No data yet</p></div>';
+}
+
+/* ══════════════════════════════════════════════════
+   RESTORE FORMS
+══════════════════════════════════════════════════ */
+function set(id, val) { const el = document.getElementById(id); if (el && val != null) el.value = val; }
+
+function restoreForms() {
+  // Clear dynamic rows
+  document.getElementById('ads-rows').innerHTML   = '';
+  document.getElementById('prod-rows').innerHTML  = '';
+  document.getElementById('stock-rows').innerHTML = '';
+  adN = prN = stN = 0;
+
+  if (M) {
+    set('m-wlabel', M.wlabel); set('m-rdate', M.rdate); set('m-wstart', M.wstart); set('m-wend', M.wend);
+    set('m-spend', M.spend); set('m-impr', M.impr); set('m-clicks', M.clicks);
+    set('m-ad-orders', M.adOrders); set('m-ad-rev', M.adRev); set('m-cpa', M.cpa);
+    set('m-fb-tgt', M.fbTgt); set('m-fb-act', M.fbAct); set('m-fb-miss', M.fbMiss);
+    set('m-ig-tgt', M.igTgt); set('m-ig-act', M.igAct); set('m-ig-miss', M.igMiss);
+    set('m-reach', M.reach); set('m-org-impr', M.orgImpr); set('m-likes', M.likes); set('m-eng', M.eng);
+    set('m-org-orders', M.orgOrders); set('m-org-rev', M.orgRev);
+    set('m-best', M.best); set('m-worked', M.worked); set('m-prob', M.prob);
+    set('m-plan', M.plan); set('m-org-strat', M.orgStrat); set('m-bgt-rec', M.bgtRec);
+  }
+  if (ADS && ADS.length) ADS.forEach(a => addAd(a)); else addAd();
+
+  if (S) {
+    set('s-tot-ord', S.totOrd); set('s-ord-ads', S.ordAds); set('s-ord-wa', S.ordWa);
+    set('s-ord-fborg', S.ordFborg); set('s-ord-web', S.ordWeb); set('s-ord-oth', S.ordOth);
+    set('s-del', S.del); set('s-pend', S.pend); set('s-canc', S.canc);
+    set('s-rev', S.rev); set('s-rev-ads', S.revAds); set('s-rev-org', S.revOrg); set('s-aov', S.aov);
+    set('s-mth-tgt', S.mthTgt); set('s-mth-ach', S.mthAch);
+    set('s-mth-ord-tgt', S.mthOrdTgt); set('s-mth-ord-ach', S.mthOrdAch);
+    set('s-wk-num', S.wkNum); set('s-ontrack', S.ontrack); set('s-reason', S.reason);
+    set('s-reorder', S.reorder); set('s-proc-bgt', S.procBgt); set('s-sup-notes', S.supNotes);
+    set('s-cust', S.cust); set('s-ceo-act', S.ceoAct); set('s-misc', S.misc);
+    set('s-new-cust', S.newCust); set('s-ret-cust', S.retCust); set('s-tot-cust', S.totCust);
+    set('s-repeat-int', S.repeatInt); set('s-return-reason', S.returnReason); set('s-new-reason', S.newReason);
+    set('s-wa-conv', S.waConv); set('s-wa-conv-ord', S.waConvOrd); set('s-wa-conv-rev', S.waConvRev);
+    set('s-fb-conv', S.fbConv); set('s-fb-conv-ord', S.fbConvOrd); set('s-fb-conv-rev', S.fbConvRev);
+    set('s-fb-cmt-conv', S.fbCmtConv); set('s-fb-cmt-ord', S.fbCmtOrd); set('s-fb-cmt-rev', S.fbCmtRev);
+    set('s-ph-conv', S.phConv); set('s-ph-conv-ord', S.phConvOrd); set('s-ph-conv-rev', S.phConvRev);
+    set('s-web-conv', S.webConv); set('s-web-conv-ord', S.webConvOrd); set('s-web-conv-rev', S.webConvRev);
+    set('s-wa-resp', S.waResp); set('s-fb-resp', S.fbResp);
+    set('s-missed-conv', S.missedConv); set('s-missed-reason', S.missedReason);
+  }
+  if (PRODS && PRODS.length) PRODS.forEach(p => addProd(p)); else addProd();
+  if (STKS  && STKS.length)  STKS.forEach(s => addStock(s));
+
+  const today = new Date().toISOString().split('T')[0];
+  if (!document.getElementById('m-rdate').value) set('m-rdate', today);
+}
+
+/* ══════════════════════════════════════════════════
+   TOAST
+══════════════════════════════════════════════════ */
+function toast(msg, type = 'g') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast toast-' + type + ' show';
+  setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+/* ══════════════════════════════════════════════════
+   INIT
+══════════════════════════════════════════════════ */
+window.onload = () => {
+  checkAuth();
+  restoreForms();
+};
+</script>
+</body>
+</html>

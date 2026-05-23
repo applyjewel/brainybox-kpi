@@ -1,0 +1,11 @@
+{
+  "name": "brainybox-kpi-dashboard",
+  "version": "1.0.0",
+  "description": "BrainyBox Weekly KPI Dashboard — Cloud edition with Firebase + Claude AI",
+  "private": true,
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}
